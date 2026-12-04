@@ -89,6 +89,27 @@
   .gig .w { margin: 0 0 8px; }
   .gig .with { margin: 0 0 10px; font-size: 15px; }
   .gig .with .wait { color: var(--muted); }
+  .seg { display: flex; gap: 0; margin: 0 0 12px; }
+  .seg button { margin: 0; min-height: 48px; font-size: 16px; background: var(--bg); color: var(--ink); }
+  .seg button:first-child { border-radius: 14px 0 0 14px; border-right-width: 1px; }
+  .seg button:last-child { border-radius: 0 14px 14px 0; border-left-width: 1px; }
+  .seg button[aria-pressed="true"] { background: var(--ink); color: var(--bg); }
+  .calnav { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; }
+  .calnav button { width: 48px; min-height: 48px; flex: none; margin: 0; padding: 0; font-size: 24px; background: var(--bg); color: var(--ink); }
+  .calnav p { flex: 1; text-align: center; font-weight: 800; margin: 0; }
+  .calgrid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; margin: 0 0 14px; }
+  .calgrid .dow { text-align: center; font-size: 12px; font-weight: 800; color: var(--muted); padding: 2px 0; }
+  .calgrid button { width: auto; min-height: 48px; margin: 0; padding: 4px 0 6px; border-radius: 10px; border: 2px solid transparent;
+    background: var(--bg); color: var(--ink); font-size: 16px; font-weight: 500; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; }
+  .calgrid button.has { font-weight: 800; background: var(--soft); }
+  .calgrid button.today { border-color: var(--line); border-style: dashed; }
+  .calgrid button.sel { border-color: var(--line); border-style: solid; }
+  .calgrid .mk { display: flex; gap: 3px; height: 8px; }
+  .calgrid .mk i { width: 8px; height: 8px; border-radius: 50%; border: 2px solid var(--ink); }
+  .calgrid .mk i.me { background: var(--ink); }
+  .callegend { font-size: 13px; color: var(--muted); margin: -6px 0 12px; }
+  .callegend i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; border: 2px solid var(--muted); margin: 0 4px 0 0; }
+  .callegend i.me { background: var(--muted); }
   .gig .tbc { color: var(--warn-ink); background: var(--warn-bg); border-radius: 8px; padding: 1px 6px; font-weight: 700; font-size: 14px; }
   .chip { display: inline-block; font-size: 13px; font-weight: 800; border: 2px solid var(--line); border-radius: 999px; padding: 2px 10px; margin: 0 0 10px; }
   .chip.ok { background: var(--ok-bg); color: var(--ok-ink); border-color: var(--ok-ink); }
@@ -189,6 +210,22 @@
     <section id="offers" hidden>
       <h2 class="h2">Shifts up for grabs</h2>
       <div id="offers-list"></div>
+    </section>
+
+    <section id="shiftcal" hidden>
+      <h2 class="h2">Shift calendar</h2>
+      <div class="seg" role="group" aria-label="Whose shifts to show">
+        <button id="sc-mine" type="button" aria-pressed="true">My shifts</button>
+        <button id="sc-all" type="button" aria-pressed="false">Everyone</button>
+      </div>
+      <div class="calnav">
+        <button id="sc-prev" type="button" aria-label="Previous month">&lsaquo;</button>
+        <p id="sc-month" aria-live="polite"></p>
+        <button id="sc-next" type="button" aria-label="Next month">&rsaquo;</button>
+      </div>
+      <div id="sc-grid" class="calgrid"></div>
+      <p id="sc-legend" class="callegend" hidden><i class="me"></i>you're on &nbsp; <i></i>others only</p>
+      <div id="sc-day"></div>
     </section>
 
     <section id="roster" hidden>
@@ -608,7 +645,7 @@
     return callRoster('respond', { crew_id: g.id, response: response, note: noteText || '', from: from || '', to: to || '' }).then(function (r) {
       if (r && r.ok) {
         calToken = r.calendar_token || calToken;
-        drawRoster(r.roster); drawOffers(r.offers || []);
+        drawRoster(r.roster); setCal(r.calendar); drawOffers(r.offers || []);
         note(response === 'accepted' ? 'Accepted. Thanks!' : response === 'partial' ? 'Thanks. Ryan has been told which part you can do.' : 'Got it. Ryan has been told you can\'t make it.', 'ok');
       }
       else if (r && r.error === 'already_filled') { note('Someone has already picked up this shift, so it can\'t be changed. Talk to Ryan.'); loadRoster(); }
@@ -618,10 +655,10 @@
     }, function () { note('No connection. Nothing was saved. Try again.'); });
   }
   // Who else is on the event: "With Jack (Support/usher), Isaiah (Lighting tech, yet to reply)"
-  function crewLine(crew) {
+  function crewLine(crew, label) {
     var p = el('p', 'with');
     if (!crew || !crew.length) { p.className = 'with muted'; p.textContent = 'Nobody else rostered yet.'; return p; }
-    p.appendChild(el('strong', null, 'With '));
+    p.appendChild(el('strong', null, (label || 'With') + ' '));
     crew.forEach(function (m, i) {
       var extra = [];
       if (m.role) extra.push(m.role);
@@ -649,7 +686,6 @@
       else w.appendChild(el('span', 'tbc', 'time TBC'));
       if (g.role) w.appendChild(document.createTextNode(' · ' + g.role));
       c.appendChild(w);
-      if (g.crew) c.appendChild(crewLine(g.crew));
 
       var chip = g.response === 'accepted' ? el('span', 'chip ok', 'Accepted')
                : g.response === 'declined' ? el('span', 'chip bad', 'Can\'t make it' + (g.note ? ': ' + g.note : ''))
@@ -712,6 +748,92 @@
       box.appendChild(c);
     });
   }
+  // ---- Shift calendar: month grid of events, mine or everyone's ----
+  var scEvents = [], scMode = 'mine', scYM = null, scSel = null;
+  function adlToday() { return new Intl.DateTimeFormat('en-CA', { timeZone: 'Australia/Adelaide', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date()); }
+  function pad2(n) { return (n < 10 ? '0' : '') + n; }
+  function ymOf(d) { return d.slice(0, 7); }
+  function scShown() { return scEvents.filter(function (e) { return scMode === 'all' || e.mine; }); }
+  function scOn(day) { return scShown().filter(function (e) { return e.start_date <= day && day <= e.end_date; }); }
+  function setCal(list) {
+    if (!list) return;
+    scEvents = list;
+    var today = adlToday();
+    if (!scYM) scYM = ymOf(today);
+    if (!scSel) {
+      var next = scEvents.filter(function (e) { return e.mine && e.end_date >= today; })[0];
+      scSel = next ? (next.start_date < today ? today : next.start_date) : today;
+      scYM = ymOf(scSel);
+    }
+    $('shiftcal').hidden = false;
+    drawCal();
+  }
+  function drawCal() {
+    var today = adlToday(), minYM = ymOf(today), maxYM = minYM;
+    scEvents.forEach(function (e) { if (ymOf(e.end_date) > maxYM) maxYM = ymOf(e.end_date); });
+    if (scYM < minYM) scYM = minYM; if (scYM > maxYM) scYM = maxYM;
+    var y = +scYM.slice(0, 4), m = +scYM.slice(5, 7);
+    $('sc-mine').setAttribute('aria-pressed', scMode === 'mine'); $('sc-all').setAttribute('aria-pressed', scMode === 'all');
+    $('sc-legend').hidden = scMode !== 'all';
+    $('sc-month').textContent = new Intl.DateTimeFormat('en-AU', { timeZone: 'UTC', month: 'long', year: 'numeric' }).format(new Date(Date.UTC(y, m - 1, 1)));
+    $('sc-prev').disabled = scYM <= minYM; $('sc-next').disabled = scYM >= maxYM;
+    var grid = $('sc-grid'); grid.textContent = '';
+    ['M', 'T', 'W', 'T', 'F', 'S', 'S'].forEach(function (d) { grid.appendChild(el('div', 'dow', d)); });
+    var lead = (new Date(Date.UTC(y, m - 1, 1)).getUTCDay() + 6) % 7, days = new Date(Date.UTC(y, m, 0)).getUTCDate();
+    for (var i = 0; i < lead; i++) grid.appendChild(el('div'));
+    for (var d = 1; d <= days; d++) (function (day) {
+      var evs = scOn(day), b = el('button', (evs.length ? 'has' : '') + (day === today ? ' today' : '') + (day === scSel ? ' sel' : ''));
+      b.type = 'button'; b.appendChild(el('span', null, String(+day.slice(8))));
+      var mk = el('span', 'mk');
+      evs.slice(0, 3).forEach(function (e) { mk.appendChild(el('i', e.mine ? 'me' : null)); });
+      b.appendChild(mk);
+      b.setAttribute('aria-label', dayLabel(day) + (evs.length ? ', ' + evs.length + (evs.length === 1 ? ' shift' : ' shifts') : ', nothing on'));
+      if (day === scSel) b.setAttribute('aria-current', 'date');
+      b.addEventListener('click', function () { scSel = day; drawCal(); });
+      grid.appendChild(b);
+    })(scYM + '-' + pad2(d));
+    drawCalDay();
+  }
+  function drawCalDay() {
+    var box = $('sc-day'); box.textContent = '';
+    if (!scSel || ymOf(scSel) !== scYM) {
+      box.appendChild(el('p', 'muted small', scShown().length ? 'Tap a shaded day to see who\'s on.' : 'Nothing rostered yet.'));
+      return;
+    }
+    var evs = scOn(scSel);
+    if (!evs.length) {
+      box.appendChild(el('p', 'muted small', dayLabel(scSel) + ': ' + (scMode === 'mine' ? 'you\'re not rostered on.' : 'nothing on.')));
+      return;
+    }
+    evs.forEach(function (e) {
+      var c = el('div', 'gig');
+      c.appendChild(el('p', 't', e.event));
+      var w = el('p', 'w');
+      w.appendChild(document.createTextNode(dayLabel(e.start_date) + (e.end_date !== e.start_date ? ' to ' + dayLabel(e.end_date) : '') + ', '));
+      var t = (e.mine && e.my_times) ? e.my_times : e.start_time ? e.start_time + (e.end_time ? '–' + e.end_time : '') : (e.span || '');
+      t = t.replace(/–/g, ' – ');
+      if (t) w.appendChild(document.createTextNode(t)); else w.appendChild(el('span', 'tbc', 'time TBC'));
+      c.appendChild(w);
+      if (e.my_response) {
+        var r = e.my_response;
+        c.appendChild(el('span', 'chip ' + (r === 'accepted' ? 'ok' : r === 'declined' ? 'bad' : r === 'partial' ? 'part' : 'wait'),
+          'You' + (e.my_role && r !== 'declined' ? ' (' + e.my_role + ')' : '') + ': ' +
+          (r === 'accepted' ? 'accepted' : r === 'declined' ? 'can\'t make it' : r === 'partial' ? 'part only' : 'yet to reply')));
+      }
+      c.appendChild(crewLine(e.crew, e.mine ? 'With' : 'On'));
+      box.appendChild(c);
+    });
+  }
+  function scShift(n) {
+    var y = +scYM.slice(0, 4), m = +scYM.slice(5, 7) + n;
+    if (m < 1) { m = 12; y--; } if (m > 12) { m = 1; y++; }
+    scYM = y + '-' + pad2(m); drawCal();
+  }
+  $('sc-prev').addEventListener('click', function () { scShift(-1); });
+  $('sc-next').addEventListener('click', function () { scShift(1); });
+  $('sc-mine').addEventListener('click', function () { scMode = 'mine'; drawCal(); });
+  $('sc-all').addEventListener('click', function () { scMode = 'all'; drawCal(); });
+
   function drawOffers(list) {
     var box = $('offers-list'); box.textContent = '';
     $('offers').hidden = !list.length;
@@ -725,7 +847,7 @@
         b.disabled = true;
         callRoster('claim', { offer_id: o.id }).then(function (r) {
           if (r && r.ok) {
-            calToken = r.calendar_token || calToken; drawRoster(r.roster); drawOffers(r.offers || []);
+            calToken = r.calendar_token || calToken; drawRoster(r.roster); setCal(r.calendar); drawOffers(r.offers || []);
             note('It\'s yours. Thanks for covering! Ryan has been told.', 'ok');
           } else {
             b.disabled = false;
@@ -738,7 +860,7 @@
     });
   }
   function loadRoster() {
-    callRoster('list').then(function (r) { if (r && r.ok) { calToken = r.calendar_token || calToken; drawRoster(r.roster); drawOffers(r.offers || []); } }, function () {});
+    callRoster('list').then(function (r) { if (r && r.ok) { calToken = r.calendar_token || calToken; drawRoster(r.roster); setCal(r.calendar); drawOffers(r.offers || []); } }, function () {});
   }
 
   $('cal-copy').addEventListener('click', function () {
@@ -756,7 +878,7 @@
     if (!tick) loadRoster();
   };
   var baseAskPin = askPin;
-  askPin = function () { remLoaded = false; $('rem').hidden = true; $('roster').hidden = true; $('offers').hidden = true; baseAskPin(); };
+  askPin = function () { remLoaded = false; $('rem').hidden = true; $('roster').hidden = true; $('shiftcal').hidden = true; $('offers').hidden = true; baseAskPin(); };
 
   $('f-link').addEventListener('submit', function (ev) {
     ev.preventDefault();
