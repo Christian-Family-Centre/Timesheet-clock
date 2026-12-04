@@ -87,6 +87,8 @@
   .gig.declined { opacity: .6; border-style: dashed; }
   .gig .t { font-weight: 800; margin: 0 0 2px; }
   .gig .w { margin: 0 0 8px; }
+  .gig .with { margin: 0 0 10px; font-size: 15px; }
+  .gig .with .wait { color: var(--muted); }
   .gig .tbc { color: var(--warn-ink); background: var(--warn-bg); border-radius: 8px; padding: 1px 6px; font-weight: 700; font-size: 14px; }
   .chip { display: inline-block; font-size: 13px; font-weight: 800; border: 2px solid var(--line); border-radius: 999px; padding: 2px 10px; margin: 0 0 10px; }
   .chip.ok { background: var(--ok-bg); color: var(--ok-ink); border-color: var(--ok-ink); }
@@ -615,6 +617,22 @@
       else note('Couldn\'t save that. Try again.');
     }, function () { note('No connection. Nothing was saved. Try again.'); });
   }
+  // Who else is on the event: "With Jack (Support/usher), Isaiah (Lighting tech, yet to reply)"
+  function crewLine(crew) {
+    var p = el('p', 'with');
+    if (!crew || !crew.length) { p.className = 'with muted'; p.textContent = 'Nobody else rostered yet.'; return p; }
+    p.appendChild(el('strong', null, 'With '));
+    crew.forEach(function (m, i) {
+      var extra = [];
+      if (m.role) extra.push(m.role);
+      if (m.response === 'pending') extra.push('yet to reply');
+      else if (m.response === 'partial') extra.push('part only');
+      var sp = el('span', m.response === 'pending' ? 'wait' : null, m.name + (extra.length ? ' (' + extra.join(', ') + ')' : ''));
+      if (i) p.appendChild(document.createTextNode(', '));
+      p.appendChild(sp);
+    });
+    return p;
+  }
   function drawRoster(list) {
     var box = $('roster-list'); box.textContent = '';
     $('roster').hidden = false;
@@ -631,6 +649,7 @@
       else w.appendChild(el('span', 'tbc', 'time TBC'));
       if (g.role) w.appendChild(document.createTextNode(' · ' + g.role));
       c.appendChild(w);
+      if (g.crew) c.appendChild(crewLine(g.crew));
 
       var chip = g.response === 'accepted' ? el('span', 'chip ok', 'Accepted')
                : g.response === 'declined' ? el('span', 'chip bad', 'Can\'t make it' + (g.note ? ': ' + g.note : ''))
@@ -700,6 +719,7 @@
       var c = el('div', 'gig');
       c.appendChild(el('p', 't', o.event));
       c.appendChild(el('p', 'w', o.when + (o.role ? ' · ' + o.role : '')));
+      if (o.crew) c.appendChild(crewLine(o.crew));
       var b = el('button', null, 'I\'ll take it'); b.type = 'button';
       b.addEventListener('click', function () {
         b.disabled = true;

@@ -11,6 +11,7 @@ The phone page CFC cleaners and event casuals use to clock on and off.
 ## Roster
 
 - After PIN entry the clock page shows **Your roster**: every upcoming event the person is crewed on, with date, time (or "time TBC"), role and their reply. They tap **Accept** or **Can't make it** (with an optional reason). This talks to the PIN-checked `clock_roster` function.
+- Each roster entry and each shift up for grabs shows who else is on the event: first name, role, and whether they've replied yet (`event_crewmates`). People who declined, and their reasons, are not shown.
 - Admins see each crew member's reply on the admin page and can set or change event start/finish times there (`clock_admin_roster`, action `set_times`). Times can also be entered when adding an event.
 - Setting or changing times tells everyone who hasn't declined. A reply (accept or decline) notifies the admins.
 
